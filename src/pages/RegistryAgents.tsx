@@ -1,5 +1,9 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import registry from '../data/registry-agents.json'
+
+const hasFailureRuns = registry.summary.failures > 0
+const columns = ['ID', 'Agent', 'Domain', 'Revision', ...(hasFailureRuns ? ['Agent Failures'] : []), 'Language', 'Integration']
 
 export default function RegistryAgents() {
   const [query, setQuery] = useState('')
@@ -15,9 +19,12 @@ export default function RegistryAgents() {
     <section>
       <h1 className="text-3xl md:text-4xl">Registry Agents</h1>
       <p className="mt-4 text-muted">
-        <strong className="text-primary">{registry.summary.agents}</strong> agents
-        {' · '}<strong className="text-primary">{registry.summary.failures}</strong> agent failures
-        {' · '}<strong className="text-primary">{registry.summary.agentsWithFailures}</strong> agents with failures
+        <strong className="text-primary">{registry.summary.agents}</strong> registered agents
+        {hasFailureRuns && <>
+          {' · '}<strong className="text-primary">{registry.summary.failures}</strong> issues with saved runs
+          {' · '}<strong className="text-primary">{registry.summary.agentsWithFailures}</strong> agents with saved runs
+        </>}
+        {' · '}<Link to="/agent-failures" className="text-primary underline">Browse documented agent failures</Link>
       </p>
 
       <div className="mt-6 flex flex-wrap items-end gap-4">
@@ -37,12 +44,12 @@ export default function RegistryAgents() {
       <div className="mt-3 overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <caption className="caption-bottom pt-4 text-left text-xs leading-6 text-muted">
-            Failures count issues with a runs directory, once per issue. IDs retain benchmark directory numbers.
-            Commits are the recorded imported revisions. Unknown languages are left unverified.
+            {hasFailureRuns && 'Failures count issues with a runs directory, once per issue. '}
+            IDs follow benchmark directory numbers. Revisions identify the imported source. Unknown languages are left unverified.
           </caption>
           <thead className="border-y border-border font-heading text-base">
             <tr>
-              {['ID', 'Agent', 'Domain', 'Commit', 'Agent Failures', 'Language', 'Integration'].map((label) => (
+              {columns.map((label) => (
                 <th key={label} scope="col" className="px-4 py-3 whitespace-nowrap first:pl-0">{label}</th>
               ))}
             </tr>
@@ -58,16 +65,18 @@ export default function RegistryAgents() {
                   <span className="text-xs font-medium text-primary">{agent.domain}</span>
                 </td>
                 <td className="px-4 py-4 font-mono text-xs">
-                  <a href={`${agent.repository.replace(/\.git$/, '')}/commit/${agent.commit}`} title={agent.commit} target="_blank" rel="noreferrer" className="text-muted underline-offset-4 hover:text-primary hover:underline">
-                    {agent.commit.slice(0, 12)}
-                  </a>
+                  {/^[a-f0-9]{40}$/i.test(agent.commit) ? (
+                    <a href={`${agent.repository.replace(/\.git$/, '')}/commit/${agent.commit}`} title={agent.commit} target="_blank" rel="noreferrer" className="text-muted underline-offset-4 hover:text-primary hover:underline">
+                      {agent.commit.slice(0, 12)}
+                    </a>
+                  ) : agent.commit}
                 </td>
-                <td title={agent.failureIssues.join(', ')} className="px-4 py-4 tabular-nums">{agent.failureCount}</td>
+                {hasFailureRuns && <td title={agent.failureIssues.join(', ')} className="px-4 py-4 tabular-nums">{agent.failureCount}</td>}
                 <td title={agent.languageEvidence ?? 'No verified implementation-language evidence available.'} className="px-4 py-4">{agent.language ?? 'Unknown'}</td>
                 <td className="px-4 py-4">{agent.integration === 'acp' ? 'ACP' : 'LangGraph'}</td>
               </tr>
             ))}
-            {agents.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-muted">No matching agents. Try another search or clear the filters.</td></tr>}
+            {agents.length === 0 && <tr><td colSpan={columns.length} className="py-8 text-center text-muted">No matching agents. Try another search or clear the filters.</td></tr>}
           </tbody>
         </table>
       </div>

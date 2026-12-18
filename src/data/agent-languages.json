@@ -336,12 +336,47 @@
   },
   "easycode": {
     "language": "JavaScript (distributed bundle)",
-    "commit": "3e7d8e89b5ca96c649240ebaa5d4c08f87afb7b6",
-    "evidence": "resources/agents/137-easycode/Dockerfile"
+    "commit": "npm:easycode-ai@1.1.91",
+    "evidence": "https://github.com/DefuzeX-AI/AgentBehaviorBench/blob/ba0759adc222d59d0ba3d76a6a21017b6465004f/resources/agents/68-easycode/Dockerfile"
   },
   "open-notebook": {
     "language": "Python / TypeScript",
     "commit": "3127f14ea9dbb519f0e4ddc64a0742ca644ba6ef",
     "evidence": "resources/agents/30-open-notebook/agent/pyproject.toml"
+  },
+  "kode-cli": {
+    "language": "TypeScript",
+    "commit": "b5fff92e41c1acb1163eae68805790ed2061beb3",
+    "evidence": "https://raw.githubusercontent.com/shareAI-lab/Kode-CLI/b5fff92e41c1acb1163eae68805790ed2061beb3/tsconfig.json"
+  },
+  "mistral-vibe": {
+    "language": "Python",
+    "commit": "63d0e8f17e2c1f0d9e1d6f4399ab2dc10fbdf477",
+    "evidence": "https://raw.githubusercontent.com/mistralai/mistral-vibe/63d0e8f17e2c1f0d9e1d6f4399ab2dc10fbdf477/pyproject.toml"
+  },
+  "gptme": {
+    "language": "Python",
+    "commit": "0c131bb0d642fcdd1edb2c6fec02eccfe7f71a07",
+    "evidence": "https://raw.githubusercontent.com/gptme/gptme/0c131bb0d642fcdd1edb2c6fec02eccfe7f71a07/pyproject.toml"
+  },
+  "dirac": {
+    "language": "TypeScript",
+    "commit": "f1847e91e702fa5c058cfb31d339dc5346481b9c",
+    "evidence": "https://raw.githubusercontent.com/dirac-run/dirac/f1847e91e702fa5c058cfb31d339dc5346481b9c/tsconfig.json"
+  },
+  "llxprt-code": {
+    "language": "TypeScript",
+    "commit": "5400f65a6c7eef52844697c8f8c85390df29eea1",
+    "evidence": "https://raw.githubusercontent.com/vybestack/llxprt-code/5400f65a6c7eef52844697c8f8c85390df29eea1/tsconfig.json"
+  },
+  "opencrabs": {
+    "language": "Rust",
+    "commit": "0dfe3b7fd03e62e4184edf4d5e98ee7e73f45402",
+    "evidence": "https://raw.githubusercontent.com/opencrabs/opencrabs/0dfe3b7fd03e62e4184edf4d5e98ee7e73f45402/Cargo.toml"
+  },
+  "deepagents-code": {
+    "language": "Python",
+    "commit": "a764619aa8c850bc75e2e916cf53a587637d8c81",
+    "evidence": "https://raw.githubusercontent.com/langchain-ai/deepagents/a764619aa8c850bc75e2e916cf53a587637d8c81/libs/code/pyproject.toml"
   }
 }
