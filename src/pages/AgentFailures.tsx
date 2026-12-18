@@ -1,11 +1,26 @@
 import { useState } from 'react'
 import content from '../data/agent-failures.json'
 
-type Issue = typeof content.issues[number]
-type DimensionKey = keyof Issue['tags']
+type Issue = {
+  id: string
+  number: number
+  agent: string
+  agentOrder: number
+  title: string
+  url: string
+  tags: Record<string, string[]>
+}
+
+type Dimension = {
+  key: string
+  label: string
+  labels: { id: string; label: string; count: number; definition: string }[]
+}
+
 type SortKey = 'issue' | 'agent' | 'severity'
-const dimensions = content.dimensions.map((dimension) => ({ ...dimension, key: dimension.key as DimensionKey }))
-const agents = [...new Set(content.issues.map((issue) => issue.agent))].sort()
+const issues: Issue[] = content.issues
+const dimensions: Dimension[] = content.dimensions
+const agents = [...new Set(issues.map((issue) => issue.agent))].sort()
 const severityStyles: Record<string, string> = {
   '1': 'border-border bg-background text-muted',
   '2': 'border-border bg-primary/3 text-foreground',
@@ -15,11 +30,22 @@ const severityStyles: Record<string, string> = {
 }
 
 export default function AgentFailures() {
+  return (
+    <article className="mx-auto w-full max-w-7xl pb-12 lg:px-6">
+      <h1 className="text-3xl text-primary md:text-4xl">{content.title}</h1>
+      {issues.length > 0 ? <FailureCatalogue /> : (
+        <p className="mt-4 text-sm text-muted">No failure cases are currently listed.</p>
+      )}
+    </article>
+  )
+}
+
+function FailureCatalogue() {
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'issue', descending: false })
   const search = query.trim().toLowerCase()
-  const filtered = content.issues.filter((issue) => {
+  const filtered = issues.filter((issue) => {
     if (filters.agent && issue.agent !== filters.agent) return false
     if (!dimensions.every((dimension) => !filters[dimension.key] || issue.tags[dimension.key].includes(filters[dimension.key]))) return false
     const labels = dimensions.flatMap((dimension) => dimension.labels
@@ -44,10 +70,9 @@ export default function AgentFailures() {
   }
 
   return (
-    <article className="mx-auto w-full max-w-7xl pb-12 lg:px-6">
-      <h1 className="text-3xl text-primary md:text-4xl">{content.title}</h1>
+    <>
       <p className="mt-4 max-w-3xl text-sm leading-6 text-muted">{content.description}</p>
-      <p className="mt-3 text-sm text-muted">{content.issues.length} issues · {agents.length} agents · {dimensions.length} annotation dimensions</p>
+      <p className="mt-3 text-sm text-muted">{issues.length} issues · {agents.length} agents · {dimensions.length} annotation dimensions</p>
 
       <div className="mt-7 flex flex-wrap items-end gap-4">
         <label className="min-w-60 flex-1 text-sm font-semibold">
@@ -74,7 +99,7 @@ export default function AgentFailures() {
           </label>
         ))}
       </div>
-      <p role="status" className="mt-5 text-xs text-muted">{filtered.length} of {content.issues.length} issues · Tag counts in filters refer to the full dataset. Click Issue, Agent, or Severity to sort.</p>
+      <p role="status" className="mt-5 text-xs text-muted">{filtered.length} of {issues.length} issues · Tag counts in filters refer to the full dataset. Click Issue, Agent, or Severity to sort.</p>
       <div className="mt-3 overflow-x-auto border border-border">
         <table className="w-full min-w-300 text-left text-xs">
           <caption className="sr-only">Agent failures with five open-coding dimensions</caption>
@@ -121,7 +146,7 @@ export default function AgentFailures() {
       <p className="mt-5 text-xs leading-6 text-muted">{content.codingNote}</p>
       <details className="mt-6 border-t border-border pt-5">
         <summary className="cursor-pointer font-heading text-lg font-bold text-primary">Tag definitions and counts</summary>
-        <p className="mt-3 text-xs leading-6 text-muted">Definitions retain the wording of the source workbooks. Counts are issues, counted once per tag; multiple-tag dimensions can total more than {content.issues.length}.</p>
+        <p className="mt-3 text-xs leading-6 text-muted">Definitions retain the wording of the source workbooks. Counts are issues, counted once per tag; multiple-tag dimensions can total more than {issues.length}.</p>
         {dimensions.map((dimension) => (
           <section key={dimension.key} className="mt-6">
             <h2 className="text-lg">{dimension.label}</h2>
@@ -137,6 +162,6 @@ export default function AgentFailures() {
         ))}
       </details>
       <p className="mt-6 text-xs leading-6 text-muted">Source: {content.sources.join(' · ')}</p>
-    </article>
+    </>
   )
 }

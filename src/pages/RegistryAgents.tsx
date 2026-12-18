@@ -24,7 +24,7 @@ export default function RegistryAgents() {
           {' · '}<strong className="text-primary">{registry.summary.failures}</strong> issues with saved runs
           {' · '}<strong className="text-primary">{registry.summary.agentsWithFailures}</strong> agents with saved runs
         </>}
-        {' · '}<Link to="/agent-failures" className="text-primary underline">Browse documented agent failures</Link>
+        {' · '}<Link to="/agent-failures" className="text-primary underline">Agent Failures</Link>
       </p>
 
       <div className="mt-6 flex flex-wrap items-end gap-4">
