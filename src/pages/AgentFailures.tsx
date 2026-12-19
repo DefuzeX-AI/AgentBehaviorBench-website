@@ -1,167 +1,196 @@
-import { useState } from 'react'
-import content from '../data/agent-failures.json'
+import { useEffect, useRef, useState } from 'react'
+import csvUrl from '../data/agent-failures.csv?url'
 
-type Issue = {
-  id: string
-  number: number
-  agent: string
-  agentOrder: number
-  title: string
-  url: string
-  tags: Record<string, string[]>
-}
+const behaviorColumns = ['Scenario', 'input', 'expect behavior', 'Abnormal behavior'] as const
+const analysisColumns = ['root cause', 'symptom', 'error type(origin)'] as const
+const columns = ['Agent', ...behaviorColumns, ...analysisColumns] as const
+const pageSize = 10
 
-type Dimension = {
-  key: string
-  label: string
-  labels: { id: string; label: string; count: number; definition: string }[]
-}
+type Column = typeof columns[number]
+type CaseData = Record<Column, string>
+type FailureCase = { number: number; data: CaseData; searchable: string }
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'loaded'; cases: FailureCase[] }
 
-type SortKey = 'issue' | 'agent' | 'severity'
-const issues: Issue[] = content.issues
-const dimensions: Dimension[] = content.dimensions
-const agents = [...new Set(issues.map((issue) => issue.agent))].sort()
-const severityStyles: Record<string, string> = {
-  '1': 'border-border bg-background text-muted',
-  '2': 'border-border bg-primary/3 text-foreground',
-  '3': 'border-amber-800/20 bg-amber-800/5 text-amber-900',
-  '4': 'border-primary/25 bg-primary/10 text-primary',
-  '5': 'border-primary bg-primary text-primary-foreground',
+async function readCases(signal: AbortSignal): Promise<FailureCase[]> {
+  const [response, { parse }] = await Promise.all([
+    fetch(csvUrl, { signal }),
+    import('csv-parse/browser/esm/sync'),
+  ])
+  if (!response.ok) throw new Error('Could not load failure cases')
+
+  const rows: CaseData[] = parse(await response.text(), {
+    bom: true,
+    columns: (header: string[]) => {
+      if (header.length !== columns.length || columns.some((column, index) => column !== header[index])) {
+        throw new Error('Unexpected failure case columns')
+      }
+      return header
+    },
+    skip_empty_lines: true,
+  })
+  return rows.map((data, index) => ({
+    number: index + 1,
+    data,
+    searchable: Object.values(data).join('\n').toLowerCase(),
+  }))
 }
 
 export default function AgentFailures() {
+  const [state, setState] = useState<LoadState>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    readCases(controller.signal).then(
+      (cases) => {
+        if (!controller.signal.aborted) setState({ status: 'loaded', cases })
+      },
+      () => {
+        if (!controller.signal.aborted) setState({ status: 'error' })
+      },
+    )
+    return () => controller.abort()
+  }, [attempt])
+
   return (
     <article className="mx-auto w-full max-w-7xl pb-12 lg:px-6">
-      <h1 className="text-3xl text-primary md:text-4xl">{content.title}</h1>
-      {issues.length > 0 ? <FailureCatalogue /> : (
-        <p className="mt-4 text-sm text-muted">No failure cases are currently listed.</p>
+      <h1 className="text-3xl text-primary md:text-4xl">Agent Failures</h1>
+      {state.status === 'loading' && <p role="status" className="mt-4 text-sm text-muted">Loading failure cases…</p>}
+      {state.status === 'error' && (
+        <p role="alert" className="mt-4 text-sm text-muted">
+          Failure cases could not be loaded.{' '}
+          <button type="button" className="cursor-pointer text-primary underline" onClick={() => {
+            setState({ status: 'loading' })
+            setAttempt((current) => current + 1)
+          }}>Retry</button>
+        </p>
+      )}
+      {state.status === 'loaded' && (
+        state.cases.length > 0 ? <FailureCatalogue cases={state.cases} /> : (
+          <p className="mt-4 text-sm text-muted">No failure cases are currently listed.</p>
+        )
       )}
     </article>
   )
 }
 
-function FailureCatalogue() {
+function FailureCatalogue({ cases }: { cases: FailureCase[] }) {
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState<Record<string, string>>({})
-  const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'issue', descending: false })
+  const [agent, setAgent] = useState('')
+  const [page, setPage] = useState(0)
+  const [selectedNumber, setSelectedNumber] = useState<number>()
+  const detail = useRef<HTMLElement>(null)
+  const agents = [...new Set(cases.map((entry) => entry.data.Agent))].sort()
   const search = query.trim().toLowerCase()
-  const filtered = issues.filter((issue) => {
-    if (filters.agent && issue.agent !== filters.agent) return false
-    if (!dimensions.every((dimension) => !filters[dimension.key] || issue.tags[dimension.key].includes(filters[dimension.key]))) return false
-    const labels = dimensions.flatMap((dimension) => dimension.labels
-      .filter((label) => issue.tags[dimension.key].includes(label.id))
-      .map((label) => `${label.id} ${label.label}`))
-    return [issue.id, issue.agent, issue.title, ...labels].join(' ').toLowerCase().includes(search)
-  }).sort((a, b) => {
-    const difference = sort.key === 'severity'
-      ? Number(a.tags.severity[0]) - Number(b.tags.severity[0])
-      : sort.key === 'agent'
-        ? a.agent.localeCompare(b.agent)
-        : a.agentOrder - b.agentOrder || a.number - b.number
-    return (sort.descending ? -difference : difference) || a.id.localeCompare(b.id)
-  })
+  const matches = cases.filter(({ data, searchable }) => (!agent || data.Agent === agent) && searchable.includes(search))
+  const pageCount = Math.ceil(matches.length / pageSize)
+  const visible = matches.slice(page * pageSize, (page + 1) * pageSize)
+  const current = visible.find(({ number }) => number === selectedNumber) ?? visible[0]
 
-  function toggleSort(key: SortKey) {
-    setSort((current) => ({ key, descending: current.key === key ? !current.descending : key === 'severity' }))
-  }
-
-  function setFilter(key: string, value: string) {
-    setFilters((current) => ({ ...current, [key]: value }))
+  function selectCase(number: number) {
+    setSelectedNumber(number)
+    if (!window.matchMedia('(min-width: 80rem)').matches) {
+      requestAnimationFrame(() => detail.current?.focus())
+    }
   }
 
   return (
     <>
-      <p className="mt-4 max-w-3xl text-sm leading-6 text-muted">{content.description}</p>
-      <p className="mt-3 text-sm text-muted">{issues.length} issues · {agents.length} agents · {dimensions.length} annotation dimensions</p>
-
-      <div className="mt-7 flex flex-wrap items-end gap-4">
-        <label className="min-w-60 flex-1 text-sm font-semibold">
-          Search issues
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-            placeholder="Issue, agent, title, or tag…"
+      <p className="mt-4 text-sm text-muted">{cases.length} cases across {agents.length} agents</p>
+      <div className="mt-6 flex flex-wrap items-end gap-4">
+        <label className="min-w-56 flex-1 text-sm font-semibold">
+          Search cases
+          <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }}
+            placeholder="Search agents, scenarios, or failure details"
             className="mt-2 block w-full rounded border border-border bg-background px-3 py-2 font-normal outline-primary" />
         </label>
-        <button type="button" onClick={() => { setQuery(''); setFilters({}) }} className="cursor-pointer px-2 py-2 text-sm text-primary underline underline-offset-4">Clear filters</button>
-      </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="min-w-0 text-xs font-semibold">Agent
-          <select value={filters.agent || ''} onChange={(event) => setFilter('agent', event.target.value)} className="mt-2 block w-full rounded border border-border bg-background px-2 py-2 text-sm font-normal outline-primary">
+        <div>
+          <label htmlFor="failure-agent" className="text-sm font-semibold">Agent</label>
+          <select id="failure-agent" value={agent} onChange={(event) => { setAgent(event.target.value); setPage(0) }}
+            className="mt-2 block rounded border border-border bg-background px-3 py-2 text-sm outline-primary">
             <option value="">All agents</option>
-            {agents.map((agent) => <option key={agent}>{agent}</option>)}
+            {agents.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
-        </label>
-        {dimensions.map((dimension) => (
-          <label key={dimension.key} className="min-w-0 text-xs font-semibold">{dimension.label}
-            <select value={filters[dimension.key] || ''} onChange={(event) => setFilter(dimension.key, event.target.value)} className="mt-2 block w-full rounded border border-border bg-background px-2 py-2 text-sm font-normal outline-primary">
-              <option value="">All tags</option>
-              {dimension.labels.map((label) => <option key={label.id} value={label.id}>{label.label} ({label.count})</option>)}
-            </select>
-          </label>
-        ))}
+        </div>
+        {(agent || query) && (
+          <button type="button" onClick={() => { setQuery(''); setAgent(''); setPage(0) }}
+            className="cursor-pointer py-2 text-sm text-primary underline underline-offset-4">Clear filters</button>
+        )}
       </div>
-      <p role="status" className="mt-5 text-xs text-muted">{filtered.length} of {issues.length} issues · Tag counts in filters refer to the full dataset. Click Issue, Agent, or Severity to sort.</p>
-      <div className="mt-3 overflow-x-auto border border-border">
-        <table className="w-full min-w-300 text-left text-xs">
-          <caption className="sr-only">Agent failures with five open-coding dimensions</caption>
-          <thead className="bg-primary/5">
-            <tr>
-              {(['issue', 'agent'] as const).map((key) => (
-                <th key={key} scope="col" aria-sort={sort.key === key ? sort.descending ? 'descending' : 'ascending' : 'none'} className="px-3 py-3">
-                  <button type="button" onClick={() => toggleSort(key)} className={`cursor-pointer ${sort.key === key ? 'text-primary' : ''}`}>{key === 'issue' ? 'Issue' : 'Agent'}</button>
-                </th>
+      <p role="status" className="mt-4 text-xs text-muted">
+        {current ? `${page * pageSize + 1}–${page * pageSize + visible.length} of ${matches.length} cases` : 'No matching cases'}
+      </p>
+
+      {current && (
+        <div className="mt-3 grid items-start gap-6 xl:grid-cols-[minmax(13rem,17rem)_minmax(0,1fr)]">
+          <section aria-label="Matching cases">
+            <ul className="divide-y divide-border rounded border border-border">
+              {visible.map(({ number, data }) => (
+                <li key={number}>
+                  <button type="button" aria-pressed={current.number === number} onClick={() => selectCase(number)}
+                    className="block w-full cursor-pointer px-3 py-2.5 text-left hover:bg-primary/5 aria-pressed:bg-primary/8 focus-visible:outline-2 focus-visible:outline-primary">
+                    <span className="block text-xs font-semibold text-primary">{data.Agent} · Case {number}</span>
+                    <span className="mt-0.5 line-clamp-2 text-sm">{data.Scenario || 'Untitled scenario'}</span>
+                  </button>
+                </li>
               ))}
-              {dimensions.map((dimension) => (
-                <th key={dimension.key} scope="col" aria-sort={dimension.key === 'severity' ? sort.key === 'severity' ? sort.descending ? 'descending' : 'ascending' : 'none' : undefined} className="px-3 py-3">
-                  {dimension.key === 'severity'
-                    ? <button type="button" onClick={() => toggleSort('severity')} className={`cursor-pointer ${sort.key === 'severity' ? 'text-primary' : ''}`}>{dimension.label}</button>
-                    : dimension.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {filtered.map((issue) => (
-              <tr key={issue.id} className="hover:bg-primary/3">
-                <th scope="row" className="w-64 px-3 py-4 align-top text-left font-normal">
-                  <a href={issue.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline underline-offset-4">#{issue.number}</a>
-                  <p className="mt-2 leading-5 text-muted">{issue.title}</p>
-                </th>
-                <td className="px-3 py-4 align-top font-semibold leading-5">{issue.agent}</td>
-                {dimensions.map((dimension) => (
-                  <td key={dimension.key} className="px-3 py-4 align-top">
-                    <div className="flex flex-wrap gap-1.5">
-                      {issue.tags[dimension.key].map((id) => {
-                        const label = dimension.labels.find((entry) => entry.id === id)!
-                        return <span key={id} title={label.definition} className={`inline-block rounded border px-2 py-1 leading-4 ${dimension.key === 'severity' ? severityStyles[id] : 'border-primary/10 bg-primary/5 text-primary'}`}>{label.label}</span>
-                      })}
-                    </div>
-                  </td>
-                ))}
-              </tr>
-            ))}
-            {filtered.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-muted">No matching issues. Try another search or clear the filters.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-5 text-xs leading-6 text-muted">{content.codingNote}</p>
-      <details className="mt-6 border-t border-border pt-5">
-        <summary className="cursor-pointer font-heading text-lg font-bold text-primary">Tag definitions and counts</summary>
-        <p className="mt-3 text-xs leading-6 text-muted">Definitions retain the wording of the source workbooks. Counts are issues, counted once per tag; multiple-tag dimensions can total more than {issues.length}.</p>
-        {dimensions.map((dimension) => (
-          <section key={dimension.key} className="mt-6">
-            <h2 className="text-lg">{dimension.label}</h2>
-            <dl className="mt-2 divide-y divide-border">
-              {dimension.labels.map((label) => (
-                <div key={label.id} className="py-3 text-sm">
-                  <dt className="font-semibold">{label.label} <span className="font-normal text-muted">· {label.count} issues</span></dt>
-                  <dd className="mt-1 leading-6 text-muted">{label.definition}</dd>
-                </div>
-              ))}
-            </dl>
+            </ul>
+            {pageCount > 1 && (
+              <nav aria-label="Case pages" className="mt-3 flex items-center justify-between gap-2 text-xs">
+                <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}
+                  className="cursor-pointer rounded border border-border px-2.5 py-1.5 text-primary disabled:cursor-default disabled:text-muted">
+                  Previous
+                </button>
+                <span className="text-muted">{page + 1} / {pageCount}</span>
+                <button type="button" disabled={page + 1 === pageCount} onClick={() => setPage(page + 1)}
+                  className="cursor-pointer rounded border border-border px-2.5 py-1.5 text-primary disabled:cursor-default disabled:text-muted">
+                  Next
+                </button>
+              </nav>
+            )}
           </section>
-        ))}
-      </details>
-      <p className="mt-6 text-xs leading-6 text-muted">Source: {content.sources.join(' · ')}</p>
+          <section key={current.number} ref={detail} tabIndex={-1} aria-label={`Case ${current.number} details`} className="min-w-0 space-y-4">
+            <div>
+              <h2 className="text-xl text-primary">{current.data.Agent}</h2>
+              <p className="mt-1 text-xs text-muted">Case {current.number}</p>
+            </div>
+            <CaseTable title="Scenario and behaviour" columns={behaviorColumns} data={current.data} />
+            <CaseTable title="Failure analysis" columns={analysisColumns} data={current.data} />
+          </section>
+        </div>
+      )}
     </>
+  )
+}
+
+function CaseTable({ title, columns, data }: { title: string; columns: readonly Column[]; data: CaseData }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-136 table-fixed border-collapse border border-border text-left text-sm">
+        <caption className="pb-2 text-left font-semibold">{title}</caption>
+        <thead className="bg-primary/5">
+          <tr>
+            {columns.map((column) => <th key={column} scope="col" className="border border-border px-3 py-2">{column}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            {columns.map((column) => (
+              <td key={column} className="border border-border px-3 py-3 align-top wrap-anywhere whitespace-pre-wrap">
+                {column === 'input' && data[column].length > 1200 ? (
+                  <details>
+                    <summary className="cursor-pointer text-primary">Read full input</summary>
+                    <p className="mt-2">{data[column]}</p>
+                  </details>
+                ) : data[column] || '—'}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
   )
 }
