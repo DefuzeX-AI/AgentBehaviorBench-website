@@ -7,7 +7,7 @@ const base = process.env.SITE_BASE || '/'
 if (!base.startsWith('/') || !base.endsWith('/')) throw new Error('SITE_BASE must start and end with /')
 const origin = process.env.SITE_ORIGIN || 'https://agentbehaviorbench.com'
 const navigation = JSON.parse(await readFile('src/data/navigation.json', 'utf8'))
-const pages = navigation.flatMap(group => group.items)
+const pages = navigation.flatMap(group => group.items).filter(({ path }) => path)
 const template = await readFile(join(output, 'index.html'), 'utf8')
 const routeUrl = path => base + path.replace(/^\//, '')
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')

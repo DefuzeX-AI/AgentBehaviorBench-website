@@ -35,6 +35,10 @@
       {
         "label": "Agent Failures",
         "path": "/agent-failures"
+      },
+      {
+        "label": "Trajectory Viewer",
+        "href": "https://huggingface.co/spaces/AgentBehaviorBench/trajectory-viewer"
       }
     ]
   },

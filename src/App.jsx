@@ -36,7 +36,7 @@ function App() {
       <Sidebar />
       <main className="min-w-0 flex-1 p-6 md:p-12">
         <Routes>
-          {navigation.flatMap((group) => group.items).map(({ label, path }) => {
+          {navigation.flatMap((group) => group.items).filter(({ path }) => path).map(({ label, path }) => {
             const Page = pages[label]
             return (
               <Route key={path} path={path} element={<>
